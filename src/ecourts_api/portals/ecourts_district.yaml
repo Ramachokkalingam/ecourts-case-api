@@ -1,0 +1,98 @@
+# eCourts district court services: case status by case number.
+#
+# Status rules
+#   verified         A real capture (HAR or a logged probe run) confirmed the response shape,
+#                    a redacted fixture of it is in fixtures/, and a test parses that fixture.
+#   pending_capture  Anything less. The request may be known from the page's JavaScript,
+#                    but the API will answer 501 in live mode until a capture confirms it.
+#
+# Nothing below is verified yet. The request details come from reading the portal's
+# public JavaScript on 2026-12-06 (casestatus page, searchByCaseStatus.js, common_header.js,
+# components.js). Reading source tells you what the browser sends. It does not tell you
+# what the server sends back in every case, so every endpoint stays pending_capture.
+
+name: ecourts_district
+display_name: eCourts district courts (services.ecourts.gov.in)
+base_url: https://services.ecourts.gov.in/ecourtindia_v6
+landing_route: casestatus/index
+min_interval_s: 2.0
+
+# components.js ajaxCall() sends these two headers with every AJAX POST.
+ajax_headers:
+  delimeter: dygg3487rf
+  D7wf43g: dygg3487rf
+
+token:
+  # ajaxCall() appends app_token to every POST body and replaces it with
+  # result.app_token from each JSON response. On some error responses the new
+  # token is the second part of responseText split on "#####".
+  name: app_token
+  error_separator: "#####"
+
+captcha:
+  # securimage. The image is bound to the PHP session cookie, so fetch it with the
+  # same session that will submit the search.
+  image_path: vendor/securimage/securimage_show.php
+
+endpoints:
+  landing:
+    method: GET
+    route: casestatus/index
+    status: pending_capture
+    evidence:
+      - "page HTML 2026-12-06: app_token appears as a query parameter in many links"
+    notes: >
+      Sets the session cookie and gives the first app_token. Confirm the cookie name
+      and where the token sits (hidden input or links) from a HAR.
+
+  captcha_image:
+    method: GET
+    route: vendor/securimage/securimage_show.php
+    status: pending_capture
+    evidence:
+      - "page HTML 2026-12-06: <img id=captcha_image> points at securimage_show.php"
+    notes: Confirm content type and that a new image is issued per request in the same session.
+
+  fill_district:
+    method: POST
+    route: casestatus/fillDistrict
+    status: pending_capture
+    request_fields: [state_code]
+    evidence: ["common_header.js: postdata = state_code"]
+
+  fill_complex:
+    method: POST
+    route: casestatus/fillcomplex
+    status: pending_capture
+    request_fields: [state_code, dist_code]
+    evidence: ["common_header.js: postdata = state_code, dist_code"]
+
+  fill_establishment:
+    method: POST
+    route: casestatus/fillCourtEstablishment
+    status: pending_capture
+    request_fields: [state_code, dist_code, court_complex_code]
+    evidence: ["common_header.js: postdata = state_code, dist_code, court_complex_code"]
+
+  fill_case_type:
+    method: POST
+    route: casestatus/fillCaseType
+    status: pending_capture
+    request_fields: [state_code, dist_code, court_complex_code, est_code, search_type]
+    evidence: ["common_header.js: postdata includes search_type"]
+
+  submit_case_no:
+    method: POST
+    route: casestatus/submitCaseNo
+    status: pending_capture
+    request_fields:
+      [case_type, search_case_no, rgyear, case_captcha_code, state_code, dist_code,
+       court_complex_code, est_code, case_no]
+    evidence:
+      - "searchByCaseStatus.js submitCaseNo(): body = serialize(#search_case) + state_code,
+        dist_code, court_complex_code, est_code, case_type, case_no, rgyear"
+      - "callback: status 0 = captcha rejected (div_captcha refreshed), status 1 = case_data HTML"
+    notes: >
+      The JS sends case_type and rgyear twice (once from the form, once appended).
+      The client mirrors that. The layout of case_data HTML is unknown until captured,
+      so the adapter only returns generic tables from it.

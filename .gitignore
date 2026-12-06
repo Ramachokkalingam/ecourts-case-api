@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# AWS SAM
+.aws-sam/
+samconfig.toml
+
+# Captures hold live cookies and tokens. Never commit them.
+*.har
+captures/
+captcha.png
+
+# Local secrets
+.env
+
+# Build output
+build/
+dist/

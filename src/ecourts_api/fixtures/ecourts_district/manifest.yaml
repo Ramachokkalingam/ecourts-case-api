@@ -1,0 +1,25 @@
+portal: ecourts_district
+source: synthetic
+note: >
+  Hand-written fixtures that exercise the adapter's mechanics (session, token
+  rotation, captcha retry, table extraction). They are NOT real portal responses
+  and their content is deliberately meaningless. Replace them with redacted
+  fixtures from a real HAR (ecourts-har fixtures) before marking anything verified.
+responses:
+  - endpoint: landing
+    method: GET
+    match: "p=casestatus/index"
+    content_type: text/html; charset=UTF-8
+    set_cookies:
+      SANDBOX_SESSION: sandbox-cookie
+    files: [landing.html]
+  - endpoint: captcha_image
+    method: GET
+    match: securimage_show.php
+    content_type: image/png
+    files: [captcha.png]
+  - endpoint: submit_case_no
+    method: POST
+    match: "p=casestatus/submitCaseNo"
+    content_type: application/json
+    files: [submit_case_no.json]

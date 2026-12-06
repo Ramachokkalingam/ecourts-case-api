@@ -1,0 +1,112 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: eCourts case-status API (Lambda container + API Gateway + DynamoDB + S3)
+
+Parameters:
+  Mode:
+    Type: String
+    AllowedValues: [sandbox, live]
+    Default: sandbox
+    Description: live answers 501 for any flow whose endpoints are still pending_capture
+  CaptchaSolver:
+    Type: String
+    AllowedValues: [ddddocr, fixed]
+    Default: ddddocr
+
+Globals:
+  Function:
+    # API Gateway gives up at 29 s, so stop before it does.
+    Timeout: 28
+    MemorySize: 1024
+
+Resources:
+  CaseApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: v1
+      Auth:
+        # Not open to the internet: every call needs an API key, and the usage plan
+        # caps the rate so a leaked key cannot hammer the portal through us.
+        ApiKeyRequired: true
+        UsagePlan:
+          CreateUsagePlan: PER_API
+          Throttle:
+            RateLimit: 1
+            BurstLimit: 2
+
+  CaseApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      Architectures: [x86_64]
+      Environment:
+        Variables:
+          MODE: !Ref Mode
+          CAPTCHA_SOLVER: !Ref CaptchaSolver
+          SESSION_TABLE: !Ref SessionTable
+          PDF_BUCKET: !Ref PdfBucket
+          SECRETS_PREFIX: /ecourts-case-api/
+          LOG_LEVEL: INFO
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SessionTable
+        - S3CrudPolicy:
+            BucketName: !Ref PdfBucket
+        - SSMParameterReadPolicy:
+            ParameterName: ecourts-case-api/*
+      Events:
+        Health:
+          Type: Api
+          Properties: { RestApiId: !Ref CaseApi, Path: /health, Method: get }
+        Endpoints:
+          Type: Api
+          Properties: { RestApiId: !Ref CaseApi, Path: /endpoints, Method: get }
+        Search:
+          Type: Api
+          Properties: { RestApiId: !Ref CaseApi, Path: /cases/search, Method: post }
+    Metadata:
+      Dockerfile: Dockerfile
+      DockerContext: .
+      DockerTag: python3.12-v1
+
+  CaseApiLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${CaseApiFunction}
+      RetentionInDays: 14
+
+  SessionTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: pk, KeyType: HASH }
+      TimeToLiveSpecification:
+        AttributeName: expires_at
+        Enabled: true
+      SSESpecification:
+        SSEEnabled: true
+
+  PdfBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      LifecycleConfiguration:
+        Rules:
+          - { Id: expire-orders, Status: Enabled, ExpirationInDays: 1 }
+
+Outputs:
+  ApiUrl:
+    Description: Base URL. Get the API key with `aws apigateway get-api-keys --include-values`.
+    Value: !Sub https://${CaseApi}.execute-api.${AWS::Region}.amazonaws.com/v1
+  SessionTableName:
+    Value: !Ref SessionTable
