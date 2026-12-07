@@ -20,6 +20,8 @@ Add a row each time you capture something.
 
 - **Live mode returned 500 instead of 501.** The service built the captcha solver (which loads the ddddocr model) before it checked the registry. With ddddocr not installed, an honest "not verified yet" turned into a crash. Found by installing the package fresh and calling the handler, not by the unit tests, which injected a solver. Fixed by checking the registry first. Regression test: `test_live_501_comes_before_loading_the_captcha_model`.
 
+- **CI failed on the first push: the captcha fixture was missing.** The `.gitignore` rule `captcha.png` (meant for the probe's scratch image) also ignored `src/ecourts_api/fixtures/ecourts_district/captcha.png`. Tests passed locally because the file was on disk. Fixed by anchoring the rule to the repo root (`/captcha.png`). Lesson: run the tests from a fresh clone before pushing, not from the working folder.
+
 ## Built with an AI coding agent
 
 I used an AI coding agent to draft parts of this project. These are the places I would not trust without checking line by line:

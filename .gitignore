@@ -13,7 +13,8 @@ samconfig.toml
 # Captures hold live cookies and tokens. Never commit them.
 *.har
 captures/
-captcha.png
+# ManualSolver's scratch image in the working folder (not the fixture under src/)
+/captcha.png
 
 # Local secrets
 .env
